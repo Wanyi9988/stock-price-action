@@ -337,7 +337,7 @@ class ChartVisualizer:
             
             body_content = body_match.group(1)
             
-            # 现代化CSS样式
+            # 现代化CSS样式（参考front文件夹的设计，但使用浅色背景）
             style_css = """
     <style>
         * {
@@ -348,10 +348,10 @@ class ChartVisualizer:
         
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 50%, #f1f5f9 100%);
             min-height: 100vh;
-            padding: 20px;
-            color: #333;
+            padding: 24px;
+            color: #0f172a;
             -webkit-font-smoothing: antialiased;
             -moz-osx-font-smoothing: grayscale;
         }
@@ -360,68 +360,93 @@ class ChartVisualizer:
             max-width: 1400px;
             margin: 0 auto;
             background: #ffffff;
-            border-radius: 20px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            border-radius: 16px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
             overflow: hidden;
-            backdrop-filter: blur(10px);
+            border: 1px solid rgba(0, 0, 0, 0.05);
         }
         
         .spaa-header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
             color: white;
-            padding: 30px 40px;
-            text-align: center;
+            padding: 32px 40px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
         }
         
-        .spaa-header h1 {
+        .spaa-header-content {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        
+        .spaa-header-icon {
+            width: 48px;
+            height: 48px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+        
+        .spaa-header-text h1 {
             font-size: 28px;
             font-weight: 600;
-            margin-bottom: 10px;
+            margin-bottom: 4px;
             letter-spacing: -0.5px;
+            line-height: 1.2;
         }
         
-        .spaa-header p {
+        .spaa-header-text p {
             font-size: 14px;
             opacity: 0.9;
-            font-weight: 300;
+            font-weight: 400;
+            line-height: 1.4;
         }
         
         .spaa-chart-wrapper {
-            padding: 30px;
+            padding: 32px;
             background: #fafafa;
         }
         
         .spaa-chart-wrapper > div {
             background: white;
             border-radius: 12px;
-            padding: 20px;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            padding: 24px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            border: 1px solid rgba(0, 0, 0, 0.05);
         }
         
         .spaa-footer {
             padding: 20px 40px;
             text-align: center;
-            color: #666;
+            color: #64748b;
             font-size: 12px;
-            background: #f8f9fa;
-            border-top: 1px solid #e9ecef;
+            background: #f8fafc;
+            border-top: 1px solid rgba(0, 0, 0, 0.05);
         }
         
         @media (max-width: 768px) {
             body {
-                padding: 10px;
+                padding: 12px;
             }
             
             .spaa-header {
-                padding: 20px;
+                padding: 24px;
+                flex-direction: column;
+                align-items: flex-start;
             }
             
-            .spaa-header h1 {
+            .spaa-header-text h1 {
                 font-size: 22px;
             }
             
             .spaa-chart-wrapper {
-                padding: 15px;
+                padding: 16px;
             }
         }
     </style>
@@ -432,8 +457,13 @@ class ChartVisualizer:
     {style_css}
     <div class="spaa-container">
         <div class="spaa-header">
-            <h1>{chart_title}</h1>
-            <p>价格行为模式识别与分析</p>
+            <div class="spaa-header-content">
+                <div class="spaa-header-icon">📈</div>
+                <div class="spaa-header-text">
+                    <h1>{chart_title}</h1>
+                    <p>价格行为模式识别与分析 | Price Action Pattern Recognition</p>
+                </div>
+            </div>
         </div>
         <div class="spaa-chart-wrapper">
             {body_content}

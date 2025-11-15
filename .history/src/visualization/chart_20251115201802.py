@@ -1,0 +1,308 @@
+"""
+K线图绘制模块
+使用plotly和mplfinance绘制K线图
+"""
+
+from typing import Dict, List, Optional, Union
+import pandas as pd
+import numpy as np
+
+try:
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+    PLOTLY_AVAILABLE = True
+except ImportError:
+    PLOTLY_AVAILABLE = False
+    go = None
+
+try:
+    import mplfinance as mpf
+    MPLFINANCE_AVAILABLE = True
+except ImportError:
+    MPLFINANCE_AVAILABLE = False
+    mpf = None
+
+from .annotation import PatternAnnotator
+
+
+class ChartVisualizer:
+    """K线图可视化器"""
+    
+    def __init__(self, backend: str = 'plotly'):
+        """
+        初始化可视化器
+        
+        Args:
+            backend: 后端引擎，'plotly' 或 'mplfinance'
+        """
+        self.backend = backend
+        
+        if backend == 'plotly' and not PLOTLY_AVAILABLE:
+            raise ImportError("请安装plotly: pip install plotly")
+        if backend == 'mplfinance' and not MPLFINANCE_AVAILABLE:
+            raise ImportError("请安装mplfinance: pip install mplfinance")
+    
+    def plot_candlestick(
+        self,
+        data: pd.DataFrame,
+        title: str = "K线图",
+        patterns: Optional[Dict] = None,
+        show_volume: bool = True,
+        figsize: Optional[tuple] = None,
+        show_ema20: bool = True,
+    ):
+        """
+        绘制K线图
+        
+        Args:
+            data: K线数据，必须包含 'Open', 'High', 'Low', 'Close', 'Volume' 列
+            title: 图表标题
+            patterns: 模式识别结果（可选）
+            show_volume: 是否显示成交量
+            figsize: 图表大小（仅mplfinance）
+            show_ema20: 是否显示EMA20
+        
+        Returns:
+            plotly Figure对象或None（mplfinance直接显示）
+        """
+        if self.backend == 'plotly':
+            return self._plot_plotly(data, title, patterns, show_volume, show_ema20)
+        elif self.backend == 'mplfinance':
+            return self._plot_mplfinance(data, title, patterns, show_volume, figsize, show_ema20)
+        else:
+            raise ValueError(f"不支持的后端: {self.backend}")
+    
+    def _calculate_ema(self, data: pd.DataFrame, period: int = 20) -> pd.Series:
+        """
+        计算EMA（指数移动平均）
+        
+        Args:
+            data: K线数据
+            period: 周期，默认20
+        
+        Returns:
+            EMA序列
+        """
+        return data['Close'].ewm(span=period, adjust=False).mean()
+    
+    def _plot_plotly(
+        self,
+        data: pd.DataFrame,
+        title: str,
+        patterns: Optional[Dict],
+        show_volume: bool,
+        show_ema20: bool
+    ):
+        """使用plotly绘制K线图"""
+        # 创建子图
+        if show_volume and 'Volume' in data.columns:
+            fig = make_subplots(
+                rows=2, cols=1,
+                shared_xaxes=True,
+                vertical_spacing=0.03,
+                row_heights=[0.7, 0.3],
+                subplot_titles=(title, '成交量')
+            )
+        else:
+            fig = go.Figure()
+            fig.update_layout(title=title)
+        
+        # 绘制K线
+        candlestick = go.Candlestick(
+            x=data.index,
+            open=data['Open'],
+            high=data['High'],
+            low=data['Low'],
+            close=data['Close'],
+            name='K线',
+            increasing_line_color='red',
+            increasing_fillcolor='red',
+            decreasing_line_color='green',
+            decreasing_fillcolor='green',
+        )
+        
+        if show_volume and 'Volume' in data.columns:
+            fig.add_trace(candlestick, row=1, col=1)
+            
+            # 绘制成交量
+            colors = ['red' if data['Close'].iloc[i] >= data['Open'].iloc[i] else 'green'
+                     for i in range(len(data))]
+            volume_bar = go.Bar(
+                x=data.index,
+                y=data['Volume'],
+                name='成交量',
+                marker_color=colors,
+                opacity=0.5,
+            )
+            fig.add_trace(volume_bar, row=2, col=1)
+        else:
+            fig.add_trace(candlestick)
+        
+        # 添加EMA20
+        if show_ema20:
+            ema20 = self._calculate_ema(data, period=20)
+            ema20_trace = go.Scatter(
+                x=data.index,
+                y=ema20,
+                mode='lines',
+                name='EMA20',
+                line=dict(color='orange', width=2),
+                hovertemplate='EMA20: %{y:.2f}<extra></extra>',
+            )
+            if show_volume and 'Volume' in data.columns:
+                fig.add_trace(ema20_trace, row=1, col=1)
+            else:
+                fig.add_trace(ema20_trace)
+        
+        # 添加模式标注
+        if patterns:
+            annotator = PatternAnnotator()
+            annotator.annotate_plotly(fig, data, patterns, show_volume, show_ema20)
+        
+        # 更新布局
+        fig.update_layout(
+            xaxis_rangeslider_visible=False,
+            hovermode='x unified',
+            template='plotly_white',
+            height=800 if show_volume else 600,
+        )
+        
+        # 修复时间轴gap问题 - 使用日期轴但设置合适的tick间隔
+        # 根据数据量自动调整tick间隔
+        num_points = len(data)
+        if num_points <= 30:
+            dtick = 86400000  # 1天（毫秒）
+        elif num_points <= 60:
+            dtick = 86400000 * 2  # 2天
+        elif num_points <= 120:
+            dtick = 86400000 * 5  # 5天
+        else:
+            dtick = 86400000 * 7  # 1周
+        
+        if show_volume and 'Volume' in data.columns:
+            fig.update_xaxes(
+                type='date',
+                tickmode='linear',
+                dtick=dtick,
+                title_text="时间",
+                row=2,
+                col=1
+            )
+            fig.update_xaxes(
+                type='date',
+                tickmode='linear',
+                dtick=dtick,
+                row=1,
+                col=1
+            )
+            fig.update_yaxes(title_text="价格", row=1, col=1)
+            fig.update_yaxes(title_text="成交量", row=2, col=1)
+        else:
+            fig.update_xaxes(
+                type='date',
+                tickmode='linear',
+                dtick=dtick
+            )
+        
+        return fig
+    
+    def _plot_mplfinance(
+        self,
+        data: pd.DataFrame,
+        title: str,
+        patterns: Optional[Dict],
+        show_volume: bool,
+        figsize: Optional[tuple],
+        show_ema20: bool
+    ):
+        """使用mplfinance绘制K线图"""
+        # 准备数据（mplfinance需要特定的列名）
+        plot_data = data.copy()
+        
+        # 设置样式
+        style = mpf.make_mpf_style(
+            base_mpf_style='yahoo',
+            marketcolors=mpf.make_marketcolors(
+                up='red',
+                down='green',
+                edge='inherit',
+                wick={'upcolor': 'red', 'dowcolor': 'green'},
+                volume='in'
+            )
+        )
+        
+        # 准备标注
+        addplot = []
+        
+        # 添加EMA20
+        if show_ema20:
+            ema20 = self._calculate_ema(data, period=20)
+            addplot.append(
+                mpf.make_addplot(
+                    ema20,
+                    type='line',
+                    color='orange',
+                    width=2,
+                    alpha=0.8,
+                )
+            )
+        
+        if patterns:
+            annotator = PatternAnnotator()
+            addplot_list = annotator.prepare_mplfinance_annotations(data, patterns)
+            addplot.extend(addplot_list)
+        
+        # 绘制
+        mpf.plot(
+            plot_data,
+            type='candle',
+            style=style,
+            volume=show_volume if 'Volume' in data.columns else False,
+            title=title,
+            figsize=figsize or (15, 10),
+            addplot=addplot if addplot else None,
+            show_nontrading=False,
+        )
+        
+        return None  # mplfinance直接显示，不返回对象
+    
+    def export_chart(
+        self,
+        fig,
+        filename: str,
+        format: str = 'html'
+    ):
+        """
+        导出图表
+        
+        Args:
+            fig: plotly Figure对象
+            filename: 文件名
+            format: 导出格式 ('html', 'png', 'pdf', 'svg')
+        """
+        if self.backend != 'plotly':
+            raise ValueError("导出功能仅支持plotly后端")
+        
+        if format == 'html':
+            fig.write_html(filename)
+        elif format == 'png':
+            fig.write_image(filename)
+        elif format == 'pdf':
+            fig.write_image(filename)
+        elif format == 'svg':
+            fig.write_image(filename)
+        else:
+            raise ValueError(f"不支持的格式: {format}")
+    
+    def show(self, fig):
+        """
+        显示图表
+        
+        Args:
+            fig: plotly Figure对象
+        """
+        if self.backend != 'plotly':
+            raise ValueError("show方法仅支持plotly后端")
+        
+        fig.show()
+
